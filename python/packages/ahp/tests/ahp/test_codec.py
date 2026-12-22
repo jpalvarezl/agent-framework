@@ -106,6 +106,22 @@ def test_explicit_null_is_rejected_where_the_schema_omits_fields() -> None:
         decode(SessionSummary, {**SESSION_SUMMARY, "project": None})
 
 
+@pytest.mark.parametrize("key", ["_meta", "field_meta"])
+def test_explicit_null_is_rejected_by_wire_name_and_field_name(key: str) -> None:
+    with pytest.raises(ValidationError, match="must be omitted instead of null"):
+        decode_as(
+            StateAction,
+            {
+                "type": "chat/toolCallConfirmed",
+                "turnId": "t",
+                "toolCallId": "c",
+                "approved": False,
+                "reason": "denied",
+                key: None,
+            },
+        )
+
+
 def test_strict_validation_rejects_coercible_values() -> None:
     with pytest.raises(ValidationError):
         decode(SessionSummary, {**SESSION_SUMMARY, "status": "1"})
@@ -233,7 +249,10 @@ def test_invalid_jsonrpc_messages_are_rejected(message: dict[str, Any]) -> None:
         decode_jsonrpc_message(message)
 
 
-@pytest.mark.parametrize("message", [[], {"jsonrpc": "2.0", "id": 1}])
+@pytest.mark.parametrize(
+    "message",
+    [[], {"jsonrpc": "2.0", "id": 1}, {"jsonrpc": "2.0", "id": 1, "result": 1, "error": {"code": 1, "message": "x"}}],
+)
 def test_non_jsonrpc_values_are_rejected(message: Any) -> None:
     with pytest.raises(ValueError, match="JSON-RPC"):
         decode_jsonrpc_message(message)

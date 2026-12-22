@@ -33,33 +33,31 @@ class WireModel(BaseModel):
 
     # Wire keys that accept ``null`` beyond what the field types say (for example, a JSON-RPC error ``id``).
     __wire_nullable__: ClassVar[frozenset[str]] = frozenset()
-    __nullable_keys: ClassVar[frozenset[str] | None] = None
+    __non_nullable_keys: ClassVar[frozenset[str] | None] = None
 
     @classmethod
-    def _nullable_wire_keys(cls) -> frozenset[str]:
-        cached = cls.__dict__.get("_WireModel__nullable_keys")
+    def _non_nullable_input_keys(cls) -> frozenset[str]:
+        """Input keys, by wire name and by Python field name, whose value must not be ``null``."""
+        cached = cls.__dict__.get("_WireModel__non_nullable_keys")
         if cached is None:
-            keys = set(cls.__wire_nullable__)
+            keys: set[str] = set()
             for name, field in cls.model_fields.items():
-                if _accepts_null(field.annotation):
-                    keys.add(field.alias or name)
+                wire_key = field.alias or name
+                if wire_key not in cls.__wire_nullable__ and not _accepts_null(field.annotation):
+                    keys.update((wire_key, name))
             cached = frozenset(keys)
-            cls.__nullable_keys = cached
+            cls.__non_nullable_keys = cached
         return cached
 
     @model_validator(mode="before")
     @classmethod
     def _reject_explicit_null(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            nullable = cls._nullable_wire_keys()
+            non_nullable = cls._non_nullable_input_keys()
             for key, value in data.items():  # type: ignore[reportUnknownVariableType]
-                if value is None and key not in nullable and key in cls._wire_keys():
+                if value is None and key in non_nullable:
                     raise ValueError(f"'{key}' must be omitted instead of null.")
         return data  # type: ignore[reportUnknownVariableType]
-
-    @classmethod
-    def _wire_keys(cls) -> frozenset[str]:
-        return frozenset(field.alias or name for name, field in cls.model_fields.items())
 
 
 class PreservingWireModel(WireModel):

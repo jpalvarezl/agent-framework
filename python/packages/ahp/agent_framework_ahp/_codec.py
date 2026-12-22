@@ -81,6 +81,8 @@ def decode_jsonrpc_message(data: Any) -> JsonRpcMessage:
     message = cast(dict[str, Any], data)
     if "method" in message:
         return decode(JsonRpcRequest if "id" in message else JsonRpcNotification, message)
+    if "error" in message and "result" in message:
+        raise ValueError("A JSON-RPC response cannot have both 'result' and 'error'.")
     if "error" in message:
         return decode(JsonRpcErrorResponse, message)
     if "result" in message:
