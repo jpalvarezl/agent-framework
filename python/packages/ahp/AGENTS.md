@@ -14,6 +14,8 @@ Agent Host Protocol (AHP) wire models and codec shared by AHP hosts and clients.
 - `agent_framework_ahp/_codec.py` — `decode`, `decode_as`, `decode_jsonrpc_message`, `encode`, `encode_json`.
 - `agent_framework_ahp/_jsonrpc.py` — JSON-RPC 2.0 envelope models; the schemas do not define them.
 - `scripts/generate_wire_models.py` — regeneration script.
+- `tests/ahp/fixtures/round_trips/` — upstream round-trip fixtures (MIT, unchanged); `tests/ahp/test_round_trips.py`
+  runs them and lists the expected failures.
 
 ## Rules
 
@@ -34,13 +36,15 @@ uv run poe generate-wire-models
 The script downloads the pinned `microsoft/agent-host-protocol` revision, checks the schema SHA-256 hashes, merges
 the five schemas, and runs `datamodel-code-generator` 0.112.0. Set `UV_DEFAULT_INDEX` if you install through a
 package mirror. To move the pin, update `AHP_REVISION` and `SCHEMA_SHA256` in the script and
-`AHP_SOURCE_REVISION` in `agent_framework_ahp/__init__.py`, regenerate, review the diff, and rerun the tests.
+`AHP_SOURCE_REVISION` in `agent_framework_ahp/__init__.py`, copy `types/test-cases/round-trips/` from the new
+revision into `tests/ahp/fixtures/round_trips/`, regenerate, review the diff, and rerun the tests.
 
 The script derives the types that keep unknown keys from upstream `@preserveUnknownMembers` annotations and marks
 those declarations, including their inline objects and inline union variants, with `PreservingWireModel`.
 
 ## Not yet covered
 
-Reducers, the upstream fixture suites, transport (including the method-to-params map and version negotiation),
-unknown variants nested in other unions (for example an unknown `MessageOrigin.kind`), unknown snapshot states, and
-`PartialSessionSummary`.
+Reducers and their fixtures, transport (including the method-to-params map and version negotiation), and the six
+round-trip fixtures marked as expected failures
+([issue 24](https://github.com/jpalvarezl/agent-framework/issues/24)): unknown variants nested in other unions,
+unknown snapshot states, and `PartialSessionSummary`.

@@ -123,7 +123,11 @@ refines the trial setup:
   precision, which matches the TypeScript reference.
 - The method-to-params map and version negotiation move to the transport work
   ([transport issue](https://github.com/jpalvarezl/agent-framework/issues/11)); the package only has the JSON-RPC envelope.
-- Locally, 143 of the 149 pinned round-trip examples pass. The other six need fallbacks for unknown variants nested in
-  other unions (examples 003, 052, and 096), unknown snapshot states (065 and 127), and the partial session summary
-  (020). These need follow-up work: the [fixture issue](https://github.com/jpalvarezl/agent-framework/issues/12)
-  covers reducer fixtures only, so no issue owns the round-trip examples yet.
+- The package owns the upstream wire round-trip fixtures: all 149 are checked in as test data and run in its tests.
+  143 pass. Six are strict expected failures: unknown variants nested in other unions
+  (`customization-unknown-type-preserved`, `session-origin-unknown-kind-preserved`,
+  `automation-target-unknown-kind-preserved`), unknown snapshot states (`snapshot-unknown-state`,
+  `snapshot-unknown-state-lookalike`), and the undefined `PartialSessionSummary` (`partial-summary-all-null`).
+  [Issue 24](https://github.com/jpalvarezl/agent-framework/issues/24) tracks them. Reducer fixtures stay with the
+  [reducer](https://github.com/jpalvarezl/agent-framework/issues/10) and
+  [fixture](https://github.com/jpalvarezl/agent-framework/issues/12) issues.

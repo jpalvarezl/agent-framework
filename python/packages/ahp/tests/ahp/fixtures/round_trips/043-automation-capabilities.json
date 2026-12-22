@@ -1,0 +1,42 @@
+{
+  "name": "automation-capabilities",
+  "group": "A",
+  "description": "Automation capability markers preserve present empty objects such as customizations, nested schedule configuration, and the nested previousSession and chat target markers.",
+  "type": "InitializeResult",
+  "input": {
+    "protocolVersion": "0.8.0",
+    "serverSeq": 1,
+    "snapshots": [],
+    "automations": {
+      "create": {},
+      "schedules": {
+        "minIntervalMinutes": 5
+      },
+      "runCancellation": {},
+      "runHistoryLimit": 50,
+      "customizations": {},
+      "targets": {
+        "previousSession": {},
+        "chat": {}
+      }
+    }
+  },
+  "acceptableOutputs": [{
+    "protocolVersion": "0.8.0",
+    "serverSeq": 1,
+    "snapshots": [],
+    "automations": {
+      "create": {},
+      "schedules": {
+        "minIntervalMinutes": 5
+      },
+      "runCancellation": {},
+      "runHistoryLimit": 50,
+      "customizations": {},
+      "targets": {
+        "previousSession": {},
+        "chat": {}
+      }
+    }
+  }]
+}
