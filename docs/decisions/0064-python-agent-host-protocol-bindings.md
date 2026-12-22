@@ -106,3 +106,24 @@ did not:
 
 All the gaps are handwritten codec work listed above, and each needs its own tests; none required generating
 from TypeScript. Record maintainer approval before implementation.
+
+**Implementation notes ([AHP-07](https://github.com/jpalvarezl/agent-framework/issues/7)).** The first package
+refines the trial setup:
+
+- Generation merges the five schemas into one module. Their shared definitions are identical except `AhpErrorCode`,
+  where the open integer form is kept so that future error codes still decode.
+- Flags target Python 3.11, the repository floor, and drop `--extra-fields allow`. A strict base model drops unknown
+  keys; the generator script reads upstream `@preserveUnknownMembers` annotations and gives those declarations,
+  including their inline objects and union variants, a base model that keeps them.
+- The generator emits optional fields as `X | None = None`, so the base model rejects an explicit `null` unless the
+  schema type allows it.
+- `--type-overrides` points references to `StateAction`, `ChatAction`, and `Turn` at the handwritten routing. The
+  generated unions stay available as `*Variants`.
+- Numbers stay floats in the models. The encoder writes whole numbers without `.0`. Integers above 2^53 lose
+  precision, which matches the TypeScript reference.
+- The method-to-params map and version negotiation move to the transport work
+  ([transport issue](https://github.com/jpalvarezl/agent-framework/issues/11)); the package only has the JSON-RPC envelope.
+- Locally, 143 of the 149 pinned round-trip examples pass. The other six need fallbacks for unknown variants nested in
+  other unions (examples 003, 052, and 096), unknown snapshot states (065 and 127), and the partial session summary
+  (020). These need follow-up work: the [fixture issue](https://github.com/jpalvarezl/agent-framework/issues/12)
+  covers reducer fixtures only, so no issue owns the round-trip examples yet.

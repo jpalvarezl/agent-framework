@@ -138,6 +138,7 @@ Durable Task and Azure Functions integrations are maintained in the [Durable Age
 - [hosting-a2a](packages/hosting-a2a/AGENTS.md) - A2A hosting conversion helpers
 - [hosting-mcp](packages/hosting-mcp/AGENTS.md) - MCP hosting conversion helpers
 - [ag-ui](packages/ag-ui/AGENTS.md) - AG-UI protocol
+- [ahp](packages/ahp/AGENTS.md) - Agent Host Protocol wire models and codec (no agent runtime dependency)
 - [chatkit](packages/chatkit/AGENTS.md) - OpenAI ChatKit integration
 - [devui](packages/devui/AGENTS.md) - Developer UI for testing
 
