@@ -94,14 +94,15 @@ identifies the TypeScript definitions as the source of the generated schemas.
 temporary environment, against the pinned schemas and all 149 upstream
 [round-trip examples](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips).
 Flags: `--output-model-type pydantic_v2.BaseModel --target-python-version 3.10 --infer-union-discriminators
---extra-fields allow --use-annotated --enum-field-as-literal all --open-enums all`. 139 examples passed and 10
-failed, matching the earlier exploratory run:
+--extra-fields allow --use-annotated --enum-field-as-literal all --open-enums all`. 136 examples passed and 13
+did not:
 
-- 81 matched upstream's expected output exactly.
-- 55 differed only by writing whole numbers as `7.0`; the number fix above covers them.
-- 3 kept extra keys that upstream drops; the per-type unknown-key rule above covers them.
-- 10 failed: 6 need wire types the schemas do not define (the JSON-RPC envelope and a partial session
-  summary), and 4 need unknown union variants kept.
+- Passed: 81 matched upstream's expected output exactly, and 55 differed only by writing whole numbers as
+  `7.0`. The number fix above is still needed for those 55.
+- Mismatched: 3 kept extra keys that upstream expects to be dropped, because the trial allowed extra fields
+  on every model. The per-type unknown-key rule above is needed for these.
+- Failed: 6 need wire types the schemas do not define (the JSON-RPC envelope and a partial session summary),
+  and 4 need unknown union variants kept.
 
-All the gaps are handwritten codec work listed above; none required generating from TypeScript. Record
-maintainer approval before implementation.
+All the gaps are handwritten codec work listed above, and each needs its own tests; none required generating
+from TypeScript. Record maintainer approval before implementation.
