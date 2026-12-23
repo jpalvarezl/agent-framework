@@ -258,8 +258,21 @@ dependencies = [
     { name = "pydantic" },
 ]
 
+[package.optional-dependencies]
+client = [
+    { name = "websockets" },
+]
+host = [
+    { name = "starlette" },
+]
+
 [package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.11,<3" }]
+requires-dist = [
+    { name = "pydantic", specifier = ">=2.11,<3" },
+    { name = "starlette", marker = "extra == 'host'", specifier = ">=0.40,<2" },
+    { name = "websockets", marker = "extra == 'client'", specifier = ">=14,<17" },
+]
+provides-extras = ["host", "client"]
 
 [[package]]
 name = "agent-framework-anthropic"
