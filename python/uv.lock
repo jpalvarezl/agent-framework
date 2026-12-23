@@ -26,6 +26,7 @@ members = [
     "agent-framework",
     "agent-framework-a2a",
     "agent-framework-ag-ui",
+    "agent-framework-ahp",
     "agent-framework-anthropic",
     "agent-framework-azure-ai-search",
     "agent-framework-azure-contentunderstanding",
@@ -248,6 +249,17 @@ provides-extras = ["dev", "a2ui"]
 
 [package.metadata.requires-dev]
 test = [{ name = "agent-framework-orchestrations", editable = "packages/orchestrations" }]
+
+[[package]]
+name = "agent-framework-ahp"
+version = "1.0.0a261222"
+source = { editable = "packages/ahp" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.11,<3" }]
 
 [[package]]
 name = "agent-framework-anthropic"

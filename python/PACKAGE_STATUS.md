@@ -26,6 +26,7 @@ not whether the package is itself a meta-package:
 | `agent-framework` | `python/` | `released` | `n/a` |
 | `agent-framework-a2a` | `python/packages/a2a` | `beta` | `yes` |
 | `agent-framework-ag-ui` | `python/packages/ag-ui` | `released` | `yes` |
+| `agent-framework-ahp` | `python/packages/ahp` | `alpha` | `no` |
 | `agent-framework-anthropic` | `python/packages/anthropic` | `beta` | `yes` |
 | `agent-framework-azure-contentunderstanding` | `python/packages/azure-contentunderstanding` | `beta` | `yes` |
 | `agent-framework-azure-ai-search` | `python/packages/azure-ai-search` | `beta` | `yes` |
