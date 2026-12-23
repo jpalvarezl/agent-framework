@@ -68,7 +68,7 @@ GENERATOR_FLAGS = (
 PRESERVING_BASE_CLASS = "agent_framework_ahp._base.PreservingWireModel"
 
 PACKAGE_DIR = Path(__file__).resolve().parent.parent
-OUTPUT_PATH = PACKAGE_DIR / "agent_framework_ahp" / "wire" / "_generated.py"
+OUTPUT_DIR = PACKAGE_DIR / "agent_framework_ahp" / "wire"
 
 _JSDOC_EXPORT = re.compile(
     r"/\*\*(?P<doc>(?:(?!\*/).)*)\*/\s*export\s+(?:declare\s+)?(?:interface|type|const\s+enum|enum)\s+(?P<name>\w+)",
@@ -151,8 +151,9 @@ def _generated_names(source: str) -> list[str]:
     return sorted(set(re.findall(r"^class (\w+)\(", source, flags=re.MULTILINE)))
 
 
-def generate(output: Path) -> None:
-    """Download the pinned source, run the generator, and write the generated module."""
+def generate(output_dir: Path) -> None:
+    """Download the pinned source, run the generator, and write ``_generated.py`` and ``__init__.py``."""
+    output = output_dir / "_generated.py"
     installed = version("datamodel-code-generator")
     if installed != GENERATOR_VERSION:
         raise SystemExit(f"datamodel-code-generator {GENERATOR_VERSION} is required, found {installed}.")
@@ -208,7 +209,7 @@ def generate(output: Path) -> None:
     )
     footer = "\n__all__ = [\n" + "".join(f'    "{name}",\n' for name in names) + "]\n"
     output.write_text(header + body.rstrip() + "\n" + footer, encoding="utf-8", newline="\n")
-    _write_namespace(output.parent / "__init__.py", names)
+    _write_namespace(output_dir / "__init__.py", names)
     print(f"Wrote {len(names)} models to {output} ({len(preserved)} declarations preserve unknown members).")  # ruff: ignore[print]
 
 
@@ -241,8 +242,15 @@ def _write_namespace(path: Path, names: list[str]) -> None:
 def main() -> None:
     """Parse arguments and regenerate the wire models."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--output", type=Path, default=OUTPUT_PATH, help="Output module path.")
-    generate(parser.parse_args().output)
+    parser.add_argument(
+        "--output-dir",
+        type=Path,
+        default=OUTPUT_DIR,
+        help="Directory that receives the generated _generated.py and __init__.py.",
+    )
+    output_dir: Path = parser.parse_args().output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+    generate(output_dir)
 
 
 if __name__ == "__main__":
