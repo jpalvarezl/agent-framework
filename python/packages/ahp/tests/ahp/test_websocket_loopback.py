@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import json
 import socket
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from typing import Any
 
 import pytest
@@ -58,7 +58,7 @@ class LoopbackHost:
 
 
 @contextlib.asynccontextmanager
-async def _serve(endpoint: Callable[[WebSocket], Awaitable[None]]) -> AsyncIterator[str]:
+async def _serve(endpoint: Callable[[WebSocket], Awaitable[None]]) -> AsyncGenerator[str]:
     app = Starlette(routes=[WebSocketRoute("/ahp", endpoint)])
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))

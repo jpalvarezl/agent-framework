@@ -234,6 +234,12 @@ class JsonRpcPeer:
             await self._send(JsonRpcErrorResponse(jsonrpc="2.0", id=request_id, error=error))
         except AhpConnectionClosedError:
             logger.debug("Could not send an error response because the connection closed.")
+        except (ValueError, TypeError) as exc:
+            # The error data could not be encoded or is too large; send the error without it.
+            if data is None:
+                raise
+            logger.error("Sending error %d without its data: %s", code, exc)
+            await self._send_error(request_id, code, message)
 
     async def _handle_text(self, text: str) -> None:
         try:
@@ -267,6 +273,7 @@ class JsonRpcPeer:
             return
         try:
             result = await handler(request.params)
+            response = JsonRpcSuccessResponse(jsonrpc="2.0", id=request.id, result=encode(result))
         except AhpRpcError as exc:
             await self._send_error(request.id, exc.code, exc.message, exc.data)
             return
@@ -279,7 +286,6 @@ class JsonRpcPeer:
             await self._send_error(request.id, INTERNAL_ERROR, "Internal error")
             return
 
-        response = JsonRpcSuccessResponse(jsonrpc="2.0", id=request.id, result=encode(result))
         try:
             await self._send(response)
         except AhpMessageTooLargeError as exc:
@@ -287,6 +293,9 @@ class JsonRpcPeer:
             await self._send_error(
                 request.id, INTERNAL_ERROR, "The response exceeds the maximum message size.", {"size": exc.size}
             )
+        except (ValueError, TypeError):
+            logger.exception("The response to %r could not be encoded.", request.method)
+            await self._send_error(request.id, INTERNAL_ERROR, "Internal error")
         except AhpConnectionClosedError:
             logger.debug("Could not send the response to %r because the connection closed.", request.method)
 
@@ -315,9 +324,12 @@ class JsonRpcPeer:
             try:
                 await on_result(response.result)
             except Exception as exc:
-                future.set_exception(exc)
+                if not future.done():
+                    future.set_exception(exc)
                 return
-        future.set_result(response.result)
+        # The caller may have cancelled the request while on_result ran.
+        if not future.done():
+            future.set_result(response.result)
 
 
 def _params(params: Any) -> dict[str, Any]:

@@ -159,6 +159,52 @@ async def test_on_result_runs_before_the_next_notification() -> None:
     assert events == ["snapshot", "notification"]
 
 
+async def test_cancelling_a_request_while_on_result_runs_keeps_the_connection_open() -> None:
+    local, remote = create_memory_connection_pair()
+    started = asyncio.Event()
+
+    async def slow_snapshot(result: Any) -> None:
+        started.set()
+        await asyncio.sleep(0.05)
+
+    async with JsonRpcPeer(local, request_handlers={"ping": _ping}) as peer:
+        pending = asyncio.create_task(peer.request("subscribe", on_result=slow_snapshot))
+        request = await _receive_json(remote)
+        await remote.send_text(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {}}))
+        await asyncio.wait_for(started.wait(), 5)
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+
+        await remote.send_text('{"jsonrpc":"2.0","id":"after","method":"ping"}')
+        assert await _receive_json(remote) == {"jsonrpc": "2.0", "id": "after", "result": {}}
+        assert not peer.closed
+
+
+async def test_unencodable_handler_output_sends_internal_error() -> None:
+    async def unencodable(params: Any) -> object:
+        return object()
+
+    async def unencodable_error(params: Any) -> None:
+        raise AhpRpcError(-32001, "custom", data=object())
+
+    local, remote = create_memory_connection_pair()
+    async with JsonRpcPeer(
+        local, request_handlers={"result": unencodable, "error": unencodable_error, "ping": _ping}
+    ) as peer:
+        await remote.send_text('{"jsonrpc":"2.0","id":1,"method":"result"}')
+        assert (await _receive_json(remote))["error"]["code"] == -32603
+        await remote.send_text('{"jsonrpc":"2.0","id":2,"method":"error"}')
+        assert await _receive_json(remote) == {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "error": {"code": -32001, "message": "custom"},
+        }
+        await remote.send_text('{"jsonrpc":"2.0","id":3,"method":"ping"}')
+        assert (await _receive_json(remote))["result"] == {}
+        assert not peer.closed
+
+
 async def test_close_fails_pending_requests_and_reports_once() -> None:
     local, remote = create_memory_connection_pair()
     peer = JsonRpcPeer(local)
