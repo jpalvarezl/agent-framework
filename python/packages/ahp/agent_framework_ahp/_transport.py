@@ -69,7 +69,8 @@ class _MemoryConnection:
         if self._drained:
             raise AhpConnectionClosedError(code=self.close_code)
         text = await self._inbox.get()
-        if text is None:
+        # This side may have closed while the receive was waiting.
+        if text is None or self._drained:
             self._drained = True
             raise AhpConnectionClosedError(code=self.close_code)
         return text

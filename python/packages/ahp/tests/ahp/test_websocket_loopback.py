@@ -5,13 +5,13 @@ import contextlib
 import json
 import socket
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
-from typing import Any
+from typing import Any, cast
 
 import pytest
 import uvicorn
 from starlette.applications import Starlette
 from starlette.routing import WebSocketRoute
-from starlette.websockets import WebSocket
+from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 
 from agent_framework_ahp import (
@@ -22,7 +22,7 @@ from agent_framework_ahp import (
     negotiate_protocol_version,
     unsupported_protocol_version_error,
 )
-from agent_framework_ahp.starlette import create_websocket_endpoint
+from agent_framework_ahp.starlette import StarletteWebSocketConnection, create_websocket_endpoint
 from agent_framework_ahp.websockets import connect_websocket
 
 
@@ -165,3 +165,15 @@ async def test_host_disconnect_fails_pending_client_requests() -> None:
         with pytest.raises(AhpConnectionClosedError):
             await asyncio.wait_for(peer.request("ping"), 5)
         assert (await peer.wait_closed()).code == 1001
+
+
+class _DisconnectOnCloseWebSocket:
+    async def close(self, code: int = 1000, reason: str | None = None) -> None:
+        raise WebSocketDisconnect(1006)
+
+
+async def test_host_connection_close_ignores_a_lost_socket() -> None:
+    connection = StarletteWebSocketConnection(cast(WebSocket, _DisconnectOnCloseWebSocket()))
+    await connection.close()
+    with pytest.raises(AhpConnectionClosedError):
+        await connection.receive_text()

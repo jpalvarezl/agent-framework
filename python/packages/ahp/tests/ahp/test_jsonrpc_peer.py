@@ -332,6 +332,129 @@ async def test_memory_connection_closing_side_stops_receiving_at_once() -> None:
         await first.receive_text()
 
 
+async def test_memory_connection_waiting_receive_stops_when_its_side_closes() -> None:
+    first, second = create_memory_connection_pair()
+    waiting = asyncio.create_task(first.receive_text())
+    await asyncio.sleep(0)
+    await second.send_text("late")
+    await first.close()
+
+    with pytest.raises(AhpConnectionClosedError):
+        await asyncio.wait_for(waiting, 5)
+
+
+async def test_send_failure_records_the_close_while_a_handler_runs() -> None:
+    started = asyncio.Event()
+
+    async def stuck(params: Any) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    local, remote = create_memory_connection_pair()
+    async with JsonRpcPeer(local, notification_handlers={"stuck": stuck}) as peer:
+        pending = asyncio.create_task(peer.request("slow"))
+        await _receive_json(remote)
+        await remote.send_text('{"jsonrpc":"2.0","method":"stuck"}')
+        await asyncio.wait_for(started.wait(), 5)
+        await remote.close(4000)
+
+        with pytest.raises(AhpConnectionClosedError):
+            await peer.notify("after")
+        assert peer.closed
+        with pytest.raises(AhpConnectionClosedError):
+            await asyncio.wait_for(pending, 5)
+
+
+async def test_request_whose_send_finds_the_close_leaves_no_unretrieved_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    started = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    create_future = loop.create_future
+    futures: list[asyncio.Future[Any]] = []
+
+    def record_future() -> asyncio.Future[Any]:
+        future = create_future()
+        futures.append(future)
+        return future
+
+    async def stuck(params: Any) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    local, remote = create_memory_connection_pair()
+    async with JsonRpcPeer(local, notification_handlers={"stuck": stuck}) as peer:
+        await remote.send_text('{"jsonrpc":"2.0","method":"stuck"}')
+        await asyncio.wait_for(started.wait(), 5)
+        await remote.close(4000)
+        monkeypatch.setattr(loop, "create_future", record_future)
+        with pytest.raises(AhpConnectionClosedError):
+            await peer.request("after")
+        monkeypatch.undo()
+        assert peer.closed
+
+    assert len(futures) == 1
+    # asyncio logs "Future exception was never retrieved" for a future whose exception nobody read.
+    assert futures[0].cancelled() or not futures[0]._log_traceback  # pyright: ignore[reportAttributeAccessIssue]
+
+
+async def test_invalid_notification_params_are_not_logged(caplog: pytest.LogCaptureFixture) -> None:
+    async def initialize(params: Any) -> None:
+        decode(InitializeParams, params)
+
+    local, remote = create_memory_connection_pair()
+    async with JsonRpcPeer(local, request_handlers={"ping": _ping}, notification_handlers={"init": initialize}):
+        await remote.send_text('{"jsonrpc":"2.0","method":"init","params":{"secret":"user content"}}')
+        await remote.send_text('{"jsonrpc":"2.0","id":1,"method":"ping"}')
+        await _receive_json(remote)
+
+    assert "Invalid params for notification 'init'." in caplog.text
+    assert "user content" not in caplog.text
+
+
+class _HangingCloseConnection:
+    """The first close waits for a handshake that never finishes; later closes return at once."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+        self._closing = False
+
+    async def send_text(self, text: str) -> None:
+        await self._inner.send_text(text)
+
+    async def receive_text(self) -> str:
+        return await self._inner.receive_text()
+
+    async def close(self, code: int = 1000, reason: str = "") -> None:
+        if self._closing:
+            return
+        self._closing = True
+        await asyncio.Event().wait()
+
+
+async def test_cancelled_context_exit_still_stops_the_receive_task() -> None:
+    started = asyncio.Event()
+    stopped = asyncio.Event()
+
+    async def stuck(params: Any) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopped.set()
+
+    local, remote = create_memory_connection_pair()
+
+    async def use_peer() -> None:
+        async with JsonRpcPeer(_HangingCloseConnection(local), notification_handlers={"stuck": stuck}):
+            await remote.send_text('{"jsonrpc":"2.0","method":"stuck"}')
+            await asyncio.wait_for(started.wait(), 5)
+
+    with pytest.raises(TimeoutError):
+        await asyncio.wait_for(use_peer(), 0.2)
+    assert stopped.is_set()
+
+
 @pytest.mark.parametrize(
     ("offered", "expected"),
     [

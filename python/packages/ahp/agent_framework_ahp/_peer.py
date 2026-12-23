@@ -130,17 +130,18 @@ class JsonRpcPeer:
         traceback: TracebackType | None,
     ) -> None:
         """Close the connection and stop receiving, cancelling any handler or ``on_result`` callback still running."""
-        await self.close()
-        task = self._run_task
-        if task is None:
-            return
-        task.cancel()
         try:
-            await task
-        except asyncio.CancelledError:
-            current = asyncio.current_task()
-            if current is not None and current.cancelling():
-                raise
+            await self.close()
+        finally:
+            task = self._run_task
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    current = asyncio.current_task()
+                    if current is not None and current.cancelling():
+                        raise
 
     async def run(self) -> None:
         """Receive and handle messages until the connection closes.
@@ -199,6 +200,11 @@ class JsonRpcPeer:
             return await future
         finally:
             self._pending.pop(request_id, None)
+            # When the send itself fails, nothing awaits the future; settle it so asyncio does not log it.
+            if not future.done():
+                future.cancel()
+            elif not future.cancelled():
+                future.exception()
 
     async def notify(self, method: str, params: Any = None) -> None:
         """Send a notification. Notifications get no response.
@@ -230,7 +236,12 @@ class JsonRpcPeer:
         if size > self._max_message_size:
             raise AhpMessageTooLargeError(size, self._max_message_size)
         async with self._send_lock:
-            await self._connection.send_text(text)
+            try:
+                await self._connection.send_text(text)
+            except AhpConnectionClosedError as exc:
+                # The receive loop may be busy in a handler; record the close here so other requests fail too.
+                self._mark_closed(exc)
+                raise
 
     async def _send_error(self, request_id: JsonRpcId | None, code: int, message: str, data: Any = None) -> None:
         error = (
@@ -318,6 +329,9 @@ class JsonRpcPeer:
             return
         try:
             await handler(notification.params)
+        except ValidationError:
+            # Validation errors include the input, which can hold user content; do not log it.
+            logger.warning("Invalid params for notification %r.", notification.method)
         except Exception:
             logger.exception("The handler for notification %r failed.", notification.method)
 

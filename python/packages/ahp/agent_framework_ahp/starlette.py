@@ -94,7 +94,7 @@ class StarletteWebSocketConnection:
         self.close_code = code
         try:
             await self._websocket.close(code, reason)
-        except (RuntimeError, OSError):
+        except (WebSocketDisconnect, RuntimeError, OSError):
             logger.debug("The WebSocket was already closed.")
 
 
