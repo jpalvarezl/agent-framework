@@ -6,7 +6,8 @@ Agent Host Protocol (AHP) wire models and codec shared by AHP hosts and clients.
 ## Layout
 
 - `agent_framework_ahp/wire/_generated.py` — generated Pydantic models. Never edit by hand.
-- `agent_framework_ahp/wire/__init__.py` — public `wire` namespace: generated models plus routed unions.
+- `agent_framework_ahp/wire/__init__.py` — generated public `wire` namespace: explicit imports of the generated
+  models plus the routed unions. Do not edit; the generator rewrites it with `_generated.py`.
 - `agent_framework_ahp/_base.py` — `WireModel` (strict, rejects explicit `null`, drops unknown keys) and
   `PreservingWireModel` (keeps unknown keys) base classes used by the generated models.
 - `agent_framework_ahp/_routing.py` — `StateAction`, `ChatAction` (routed by `type`, unknown types become

@@ -6,6 +6,8 @@ The wire models live in :mod:`agent_framework_ahp.wire`. This package does not d
 runtime.
 """
 
+from __future__ import annotations
+
 import importlib.metadata
 
 from ._base import PreservingWireModel, WireModel
