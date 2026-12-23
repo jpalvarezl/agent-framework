@@ -1,6 +1,6 @@
 # Copyright (c) Microsoft. All rights reserved.
 
-"""Agent Host Protocol (AHP) wire models, codec, and JSON-RPC transport shared by hosts and clients.
+"""Agent Host Protocol (AHP) wire models, codec, state reducers, and JSON-RPC transport shared by hosts and clients.
 
 The wire models live in :mod:`agent_framework_ahp.wire`. This package does not depend on the Agent Framework agent
 runtime.
@@ -23,6 +23,7 @@ from ._jsonrpc import (
     JsonRpcSuccessResponse,
 )
 from ._peer import JsonRpcPeer, NotificationHandler, RequestHandler
+from ._reducers import reduce_chat, reduce_root, reduce_session
 from ._routing import UnknownAction
 from ._transport import DEFAULT_MAX_MESSAGE_SIZE, MessageConnection, create_memory_connection_pair
 from ._versioning import (
@@ -76,5 +77,8 @@ __all__ = [
     "encode",
     "encode_json",
     "negotiate_protocol_version",
+    "reduce_chat",
+    "reduce_root",
+    "reduce_session",
     "unsupported_protocol_version_error",
 ]

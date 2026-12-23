@@ -1,10 +1,11 @@
 # agent-framework-ahp
 
-Python wire models, codec, and JSON-RPC over WebSocket for the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/draft/specification/overview.html).
+Python wire models, codec, state reducers, and JSON-RPC over WebSocket for the [Agent Host Protocol (AHP)](https://microsoft.github.io/agent-host-protocol/draft/specification/overview.html).
 AHP hosts and clients share this package. It does not depend on the Agent Framework agent runtime.
 
-> This package is alpha. It covers wire types, their encoding, and the shared JSON-RPC transport. Reducers, host
-> state, and agent integration are not part of it yet.
+> This package is alpha. Reducers cover the root agent catalog, session readiness and default-chat routing, and
+> basic streamed chat turns. The shared JSON-RPC transport is included. Host state and agent integration are not
+> part of it yet.
 
 ```bash
 pip install agent-framework-ahp --pre
@@ -34,6 +35,9 @@ print(encode_json(envelope))
   numbers without `.0`.
 - `decode_jsonrpc_message(data)` decodes a JSON-RPC 2.0 request, notification, success response, or error response.
 - `StateAction` and `ChatAction` values with an unrecognized `type` decode to `UnknownAction` and re-encode unchanged.
+- `reduce_root`, `reduce_session`, and `reduce_chat` take the corresponding decoded state and an action (for example
+  `envelope.action`). They return the next state without modifying the inputs. Unsupported actions return the
+  original state; treat state and action values as read-only because the result may share unchanged values.
 
 ## JSON-RPC transport
 

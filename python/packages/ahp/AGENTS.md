@@ -1,7 +1,7 @@
 # AHP Wire Models (`agent-framework-ahp`)
 
-Agent Host Protocol (AHP) wire models, codec, and JSON-RPC transport shared by AHP hosts and clients. Design:
-[ADR 0064](../../../docs/decisions/0064-python-agent-host-protocol-bindings.md) (bindings) and
+Agent Host Protocol (AHP) wire models, codec, state reducers, and JSON-RPC transport shared by AHP hosts and clients.
+Design: [ADR 0064](../../../docs/decisions/0064-python-agent-host-protocol-bindings.md) (bindings) and
 [ADR 0065](../../../docs/decisions/0065-python-agent-host-protocol-websocket-transport.md) (transport).
 
 ## Layout
@@ -14,6 +14,8 @@ Agent Host Protocol (AHP) wire models, codec, and JSON-RPC transport shared by A
 - `agent_framework_ahp/_routing.py` — `StateAction`, `ChatAction` (routed by `type`, unknown types become
   `UnknownAction`), and `Turn` (routed by `isDeferred`).
 - `agent_framework_ahp/_codec.py` — `decode`, `decode_as`, `decode_jsonrpc_message`, `encode`, `encode_json`.
+- `agent_framework_ahp/_reducers.py` — `reduce_root`, `reduce_session`, and `reduce_chat` apply decoded actions to
+  channel state without mutation. Unknown and unsupported actions leave state unchanged.
 - `agent_framework_ahp/_jsonrpc.py` — JSON-RPC 2.0 envelope models; the schemas do not define them.
 - `agent_framework_ahp/_transport.py` — `MessageConnection` protocol and the in-memory connection pair.
 - `agent_framework_ahp/_peer.py` — `JsonRpcPeer`: id matching, dispatch, JSON-RPC errors, size checks, and close.
@@ -60,8 +62,8 @@ The official AHP test cases are not copied into this repository. They live in
 - [`types/test-cases/round-trips`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips)
   — wire round-trips, run by `tests/ahp/test_round_trips.py`.
 - [`types/test-cases/reducers`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/reducers)
-  — reducer cases, for the reducer work ([issue 10](https://github.com/jpalvarezl/agent-framework/issues/10) and
-  [issue 12](https://github.com/jpalvarezl/agent-framework/issues/12)).
+  — reducer cases. `tests/ahp/test_reducers.py` exercises the supported transitions with local unit tests.
+  Running the upstream reducer corpus automatically is tracked in [issue 12](https://github.com/jpalvarezl/agent-framework/issues/12).
 
 Fetch them next to the repository and run the round-trips from `python/packages/ahp`:
 
@@ -89,5 +91,7 @@ or another revision fails. When moving the pin, update `EXPECTED_CORPUS_SHA256` 
 
 ## Not yet covered
 
-Reducers, the AHP method-to-params map, host state (subscriptions, `ping` before `initialize`), and the six round-trip fixtures
+Actions outside the initial agent catalog, session readiness and default-chat routing, and basic streamed chat turn
+reducers; the AHP method-to-params map; host state (subscriptions, `ping` before `initialize`); and the six round-trip
+fixtures
 listed above as expected failures.
