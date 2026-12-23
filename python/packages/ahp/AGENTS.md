@@ -19,6 +19,8 @@ Agent Host Protocol (AHP) wire models, codec, and state reducers shared by AHP h
 - `scripts/generate_wire_models.py` — regeneration script.
 - `tests/ahp/test_round_trips.py` — runs the official AHP round-trip fixtures from an external checkout (see
   [Official AHP tests](#official-ahp-tests)); skipped when `AHP_ROUND_TRIPS_DIR` is not set.
+- `tests/ahp/test_reducer_fixtures.py` — manually replays supported upstream state transitions; skipped when
+  `AHP_REDUCER_FIXTURES_DIR` is not set.
 
 ## Rules
 
@@ -54,21 +56,35 @@ The official AHP test cases are not copied into this repository. They live in
 - [`types/test-cases/round-trips`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips)
   — wire round-trips, run by `tests/ahp/test_round_trips.py`.
 - [`types/test-cases/reducers`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/reducers)
-  — reducer cases. `tests/ahp/test_reducers.py` exercises the supported transitions with local unit tests.
-  Running the upstream reducer corpus automatically is tracked in [issue 12](https://github.com/jpalvarezl/agent-framework/issues/12).
+  — reducer cases, run manually by `tests/ahp/test_reducer_fixtures.py`. The local `tests/ahp/test_reducers.py`
+  unit tests run independently of this corpus.
 
-Fetch them next to the repository and run the round-trips from `python/packages/ahp`:
+Fetch them next to the repository and run the tests from `python/packages/ahp`:
 
 ```bash
 git clone --filter=blob:none --sparse https://github.com/microsoft/agent-host-protocol.git ../../../../ahp-upstream
 git -C ../../../../ahp-upstream sparse-checkout set types/test-cases
 git -C ../../../../ahp-upstream checkout 47e5e83367002182b13cbd5acb6587790edda77a
 AHP_ROUND_TRIPS_DIR=../../../../ahp-upstream/types/test-cases/round-trips uv run pytest tests/ahp/test_round_trips.py
+AHP_REDUCER_FIXTURES_DIR=../../../../ahp-upstream/types/test-cases/reducers uv run pytest tests/ahp/test_reducer_fixtures.py -rsx
 ```
 
-In PowerShell, set the variable first: `$env:AHP_ROUND_TRIPS_DIR = "..\..\..\..\ahp-upstream\types\test-cases\round-trips"`.
+In PowerShell, set the appropriate variable first:
 
-Expected result: `144 passed, 6 xfailed`. That is 143 of the 149 fixtures plus the corpus check; the other 6 are
+```powershell
+$env:AHP_ROUND_TRIPS_DIR = "..\..\..\..\ahp-upstream\types\test-cases\round-trips"
+$env:AHP_REDUCER_FIXTURES_DIR = "..\..\..\..\ahp-upstream\types\test-cases\reducers"
+```
+
+Run the reducer fixtures manually after significant changes to the reducers. They are not vendored or run in CI;
+the long-term testing approach is tracked in [issue 12](https://github.com/jpalvarezl/agent-framework/issues/12).
+Expected reducer result: `43 passed, 329 skipped, 1 xfailed`. That is 42 matching fixtures plus the corpus check,
+329 cases requiring unsupported reducers or actions, and one strict expected failure
+(`103-delta-skips-parts-without-id`): the codec cannot decode an unknown response-part kind. Use `-rsx` for
+reasons; unexpected mismatches fail. When moving the pin, update the reducer `EXPECTED_FIXTURE_COUNT` and
+`EXPECTED_CORPUS_SHA256` as needed, and review the deferred cases.
+
+Expected round-trip result: `144 passed, 6 xfailed`. That is 143 of the 149 fixtures plus the corpus check; the other 6 are
 strict expected failures ([issue 24](https://github.com/jpalvarezl/agent-framework/issues/24)):
 
 - `customization-unknown-type-preserved`, `session-origin-unknown-kind-preserved`,
