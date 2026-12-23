@@ -75,7 +75,8 @@ strict expected failures ([issue 24](https://github.com/jpalvarezl/agent-framewo
 - `partial-summary-all-null`: the schemas do not define `PartialSessionSummary`.
 
 If one of these starts passing, the strict marker fails the run; remove it from `EXPECTED_FAILURES`. The corpus check
-fails if the directory is wrong or not at the pinned commit's 149 fixtures.
+compares the file names and parsed contents with a digest of the pinned commit's 149 fixtures, so a wrong directory
+or another revision fails. When moving the pin, update `EXPECTED_CORPUS_SHA256` in the test.
 
 ## Not yet covered
 
