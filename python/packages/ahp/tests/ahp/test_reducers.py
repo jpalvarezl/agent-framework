@@ -74,6 +74,22 @@ def test_session_lifecycle_preserves_status(session_state: SessionState) -> None
     assert "creationError" not in encode(session_state)
 
 
+def test_chat_added_replaces_existing_summary_in_place(session_state: SessionState) -> None:
+    def summary(name: str, title: str) -> dict[str, object]:
+        return {"resource": f"ahp-chat:/{name}", "title": title, "status": 1, "modifiedAt": "2026-03-01T10:00:00Z"}
+
+    chats = [summary("a", "A"), summary("b", "B"), summary("c", "C")]
+    state = decode(SessionState, {**encode(session_state), "chats": chats})
+    before = encode(state)
+
+    updated = reduce_session(
+        state, decode_as(StateAction, {"type": "session/chatAdded", "summary": summary("b", "B renamed")})
+    )
+
+    assert encode(updated)["chats"] == [chats[0], summary("b", "B renamed"), chats[2]]
+    assert encode(state) == before
+
+
 def test_default_chat_can_be_selected_cleared_or_removed(session_state: SessionState) -> None:
     resource = "ahp-chat:/conversation"
     summary = {"resource": resource, "title": "First", "status": 1, "modifiedAt": "2026-03-01T10:00:00Z"}
@@ -131,6 +147,63 @@ def test_chat_streams_text_and_finalizes_without_mutating_previous_state(
     assert "activeTurn" not in encode(completed)
     assert streaming.activeTurn is not None
     assert streaming.turns == []
+
+
+@pytest.mark.parametrize(
+    ("queued_id", "expected_queue", "expected_steering"),
+    [
+        ("q-1", ["q-2"], "s-1"),
+        ("s-1", ["q-1", "q-2"], None),
+        ("missing", ["q-1", "q-2"], "s-1"),
+        (None, ["q-1", "q-2"], "s-1"),
+    ],
+)
+def test_turn_started_consumes_only_the_matching_pending_message(
+    chat_state: ChatState, queued_id: str | None, expected_queue: list[str], expected_steering: str | None
+) -> None:
+    def pending(entry_id: str) -> dict[str, object]:
+        return {"id": entry_id, "message": {"text": entry_id, "origin": {"kind": "user"}}}
+
+    state = decode(
+        ChatState,
+        {**encode(chat_state), "queuedMessages": [pending("q-1"), pending("q-2")], "steeringMessage": pending("s-1")},
+    )
+    before = encode(state)
+    action = {
+        "type": "chat/turnStarted",
+        "turnId": "next",
+        "startedAt": "2026-03-01T10:00:00.000Z",
+        "message": {"text": "Next", "origin": {"kind": "user"}},
+        **({"queuedMessageId": queued_id} if queued_id is not None else {}),
+    }
+
+    encoded = encode(reduce_chat(state, decode_as(StateAction, action)))
+
+    assert [entry["id"] for entry in encoded["queuedMessages"]] == expected_queue
+    if expected_steering is None:
+        assert "steeringMessage" not in encoded
+    else:
+        assert encoded["steeringMessage"]["id"] == expected_steering
+    assert encode(state) == before
+    assert encode(decode(ChatState, encoded)) == encoded
+
+
+def test_turn_started_omits_queue_after_consuming_last_entry(chat_state: ChatState) -> None:
+    entry = {"id": "q-1", "message": {"text": "Only", "origin": {"kind": "user"}}}
+    state = decode(ChatState, {**encode(chat_state), "queuedMessages": [entry]})
+    action = {
+        "type": "chat/turnStarted",
+        "turnId": "next",
+        "startedAt": "2026-03-01T10:00:00.000Z",
+        "message": entry["message"],
+        "queuedMessageId": "q-1",
+    }
+
+    encoded = encode(reduce_chat(state, decode_as(StateAction, action)))
+
+    assert "queuedMessages" not in encoded
+    assert encode(state)["queuedMessages"] == [entry]
+    assert decode(ChatState, encoded).queuedMessages is None
 
 
 @pytest.mark.parametrize(
