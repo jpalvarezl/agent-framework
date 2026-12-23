@@ -18,7 +18,7 @@ asks how to keep those bindings aligned with Microsoft's draft 1.2.0 without dep
 
 - Keep the wire format faithful to AHP, including fields that are omitted rather than set to `null`.
 - Validate messages from peers without rejecting compatible additions to the protocol.
-- Make source updates reviewable and run conformance tests offline.
+- Make source updates reviewable and run conformance tests against the pinned upstream test cases.
 - Keep protocol code usable by both host and client, with or without a MAF agent.
 
 ## Considered Options
@@ -44,8 +44,9 @@ scope ADR. Having a type for a message does not mean the host or client supports
   [TypeScript definitions](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types)
   and specification for routing, version metadata, and wire rules the schemas do not encode. Record the full
   source revision and pin the generator version and flags. Do not fetch a moving draft at build, test, or runtime.
-- **Keeping bindings current.** Regenerating from the pinned schemas is the update path: move the pin, refresh
-  the fixtures, regenerate, review the wire diff and compatibility impact, and run the offline checks. This does
+- **Keeping bindings current.** Regenerating from the pinned schemas is the update path: move the pin, regenerate,
+  review the wire diff and compatibility impact, and run the checks, including the upstream test cases at the new
+  pin. This does
   not keep the bindings fully current by itself. Number types (whole numbers versus decimals) and the cases the
   generator cannot express need handwritten fixes with their own tests, and each update must recheck them.
 - **Wire behavior.** Validate in strict mode and reject explicit `null` where the schema disallows it.
@@ -68,11 +69,14 @@ scope ADR. Having a type for a message does not mean the host or client supports
   [Microsoft's reference reducers](https://github.com/microsoft/agent-host-protocol/blob/47e5e83367002182b13cbd5acb6587790edda77a/types/reducers.ts)
   and expected fixture results to guide behavior. Generating reducers from schemas cannot capture state transitions;
   separate host and client reducers could drift. Learn from other SDKs without copying their implementations.
-- **Fixtures.** Check in applicable upstream [reducer](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/reducers)
-  and [wire round-trip](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips)
-  fixtures as test data only, with source paths, revision, and [license](https://github.com/microsoft/agent-host-protocol/blob/47e5e83367002182b13cbd5acb6587790edda77a/LICENSE).
-  List deferred cases by unsupported feature and do not rewrite upstream expectations. Fetching on each test run
-  would break offline testing; local-only fixtures would lose a shared cross-language check. Add local cases
+- **Fixtures.** Do not copy the upstream test cases into this repository. Package tests read the
+  [wire round-trip](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips)
+  and, later, [reducer](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/reducers)
+  fixtures from a local checkout of the pinned revision, given by a path in an environment variable, and skip when
+  it is not set. The package `AGENTS.md` documents how to fetch the pinned revision, the command to run, and the
+  expected result. List deferred cases by unsupported feature and do not rewrite upstream expectations. This keeps
+  the shared cross-language check without carrying upstream data and its license in the repository; the cost is that
+  default test runs do not include it, so changes to the codec or the pin must run it explicitly. Add local cases
   for gaps specific to the Python codec or initial scope.
 
 ## Validation
@@ -80,7 +84,8 @@ scope ADR. Having a type for a message does not mean the host or client supports
 In the implementation, verify that regeneration is repeatable and the package imports in an environment without
 the MAF agent runtime. Round-trip requests, responses, errors, snapshots, and action envelopes through the actual
 codec; cover missing versus `null`, known and unknown action types, and additive fields. Exercise compatible
-offers, including 1.1.0, and a no-match offer. Replay applicable reducer fixtures offline and compare the resulting
+offers, including 1.1.0, and a no-match offer. Replay applicable reducer fixtures from the pinned upstream checkout
+and compare the resulting
 state with upstream expectations without changing the input state. See the [package](https://github.com/jpalvarezl/agent-framework/issues/7),
 [reducers](https://github.com/jpalvarezl/agent-framework/issues/10), and [fixture](https://github.com/jpalvarezl/agent-framework/issues/12)
 implementation issues.
@@ -123,8 +128,9 @@ refines the trial setup:
   precision, which matches the TypeScript reference.
 - The method-to-params map and version negotiation move to the transport work
   ([transport issue](https://github.com/jpalvarezl/agent-framework/issues/11)); the package only has the JSON-RPC envelope.
-- The package owns the upstream wire round-trip fixtures: all 149 are checked in as test data and run in its tests.
-  143 pass. Six are strict expected failures: unknown variants nested in other unions
+- The upstream test cases are no longer checked in (see **Fixtures** above). The package's round-trip test reads all
+  149 wire round-trip fixtures from `AHP_ROUND_TRIPS_DIR` and skips without it; the package `AGENTS.md` has the
+  commands. 143 pass. Six are strict expected failures: unknown variants nested in other unions
   (`customization-unknown-type-preserved`, `session-origin-unknown-kind-preserved`,
   `automation-target-unknown-kind-preserved`), unknown snapshot states (`snapshot-unknown-state`,
   `snapshot-unknown-state-lookalike`), and the undefined `PartialSessionSummary` (`partial-summary-all-null`).

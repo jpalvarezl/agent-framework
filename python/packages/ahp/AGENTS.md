@@ -14,8 +14,8 @@ Agent Host Protocol (AHP) wire models and codec shared by AHP hosts and clients.
 - `agent_framework_ahp/_codec.py` — `decode`, `decode_as`, `decode_jsonrpc_message`, `encode`, `encode_json`.
 - `agent_framework_ahp/_jsonrpc.py` — JSON-RPC 2.0 envelope models; the schemas do not define them.
 - `scripts/generate_wire_models.py` — regeneration script.
-- `tests/ahp/fixtures/round_trips/` — upstream round-trip fixtures (MIT, unchanged); `tests/ahp/test_round_trips.py`
-  runs them and lists the expected failures.
+- `tests/ahp/test_round_trips.py` — runs the official AHP round-trip fixtures from an external checkout (see
+  [Official AHP tests](#official-ahp-tests)); skipped when `AHP_ROUND_TRIPS_DIR` is not set.
 
 ## Rules
 
@@ -36,15 +36,48 @@ uv run poe generate-wire-models
 The script downloads the pinned `microsoft/agent-host-protocol` revision, checks the schema SHA-256 hashes, merges
 the five schemas, and runs `datamodel-code-generator` 0.112.0. Set `UV_DEFAULT_INDEX` if you install through a
 package mirror. To move the pin, update `AHP_REVISION` and `SCHEMA_SHA256` in the script and
-`AHP_SOURCE_REVISION` in `agent_framework_ahp/__init__.py`, copy `types/test-cases/round-trips/` from the new
-revision into `tests/ahp/fixtures/round_trips/`, regenerate, review the diff, and rerun the tests.
+`AHP_SOURCE_REVISION` in `agent_framework_ahp/__init__.py`, regenerate, review the diff, and rerun the tests,
+including the official AHP tests below at the new commit.
 
 The script derives the types that keep unknown keys from upstream `@preserveUnknownMembers` annotations and marks
 those declarations, including their inline objects and inline union variants, with `PreservingWireModel`.
 
+## Official AHP tests
+
+The official AHP test cases are not copied into this repository. They live in
+[microsoft/agent-host-protocol](https://github.com/microsoft/agent-host-protocol) at the pinned commit
+`47e5e83367002182b13cbd5acb6587790edda77a` (MIT license):
+
+- [`types/test-cases/round-trips`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/round-trips)
+  — wire round-trips, run by `tests/ahp/test_round_trips.py`.
+- [`types/test-cases/reducers`](https://github.com/microsoft/agent-host-protocol/tree/47e5e83367002182b13cbd5acb6587790edda77a/types/test-cases/reducers)
+  — reducer cases, for the reducer work ([issue 10](https://github.com/jpalvarezl/agent-framework/issues/10) and
+  [issue 12](https://github.com/jpalvarezl/agent-framework/issues/12)).
+
+Fetch them next to the repository and run the round-trips from `python/packages/ahp`:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/microsoft/agent-host-protocol.git ../../../../ahp-upstream
+git -C ../../../../ahp-upstream sparse-checkout set types/test-cases
+git -C ../../../../ahp-upstream checkout 47e5e83367002182b13cbd5acb6587790edda77a
+AHP_ROUND_TRIPS_DIR=../../../../ahp-upstream/types/test-cases/round-trips uv run pytest tests/ahp/test_round_trips.py
+```
+
+In PowerShell, set the variable first: `$env:AHP_ROUND_TRIPS_DIR = "..\..\..\..\ahp-upstream\types\test-cases\round-trips"`.
+
+Expected result: `144 passed, 6 xfailed`. That is 143 of the 149 fixtures plus the corpus check; the other 6 are
+strict expected failures ([issue 24](https://github.com/jpalvarezl/agent-framework/issues/24)):
+
+- `customization-unknown-type-preserved`, `session-origin-unknown-kind-preserved`,
+  `automation-target-unknown-kind-preserved`: an unknown variant nested in another union fails to decode instead of
+  being kept.
+- `snapshot-unknown-state`, `snapshot-unknown-state-lookalike`: an unknown snapshot state loses its contents.
+- `partial-summary-all-null`: the schemas do not define `PartialSessionSummary`.
+
+If one of these starts passing, the strict marker fails the run; remove it from `EXPECTED_FAILURES`. The corpus check
+fails if the directory is wrong or not at the pinned commit's 149 fixtures.
+
 ## Not yet covered
 
-Reducers and their fixtures, transport (including the method-to-params map and version negotiation), and the six
-round-trip fixtures marked as expected failures
-([issue 24](https://github.com/jpalvarezl/agent-framework/issues/24)): unknown variants nested in other unions,
-unknown snapshot states, and `PartialSessionSummary`.
+Reducers, transport (including the method-to-params map and version negotiation), and the six round-trip fixtures
+listed above as expected failures.

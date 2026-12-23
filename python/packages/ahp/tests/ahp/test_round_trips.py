@@ -1,12 +1,17 @@
 # Copyright (c) Microsoft. All rights reserved.
 
-"""Run the upstream AHP round-trip fixtures through the codec.
+"""Run the official AHP round-trip fixtures through the codec.
+
+The fixtures are not stored in this repository. Set ``AHP_ROUND_TRIPS_DIR`` to the ``types/test-cases/round-trips``
+directory of microsoft/agent-host-protocol at the pinned commit (see the package ``AGENTS.md``). Without it, these
+tests are skipped. With it, a wrong or incomplete directory fails ``test_fixture_corpus_matches_the_pin``.
 
 Each fixture's ``input`` is decoded as its ``type`` and re-encoded; the result must equal ``acceptableOutputs[0]``
-exactly, including key presence and integer versus decimal numbers. See ``fixtures/README.md`` for the source.
+exactly, including key presence and integer versus decimal numbers.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -14,7 +19,8 @@ import pytest
 
 from agent_framework_ahp import decode_as, decode_jsonrpc_message, encode_json, wire
 
-FIXTURES = Path(__file__).parent / "fixtures" / "round_trips"
+FIXTURES_ENV = "AHP_ROUND_TRIPS_DIR"
+EXPECTED_FIXTURE_COUNT = 149
 
 _GAPS_ISSUE = "https://github.com/jpalvarezl/agent-framework/issues/24"
 EXPECTED_FAILURES = {
@@ -26,10 +32,16 @@ EXPECTED_FAILURES = {
     "partial-summary-all-null": "the schemas do not define PartialSessionSummary",
 }
 
+FIXTURES_DIR = os.environ.get(FIXTURES_ENV)
+
+pytestmark = pytest.mark.skipif(not FIXTURES_DIR, reason=f"set {FIXTURES_ENV} to run the official AHP fixtures")
+
 
 def _load_cases() -> list[Any]:
+    if not FIXTURES_DIR:
+        return []
     cases: list[Any] = []
-    for path in sorted(FIXTURES.glob("*.json")):
+    for path in sorted(Path(FIXTURES_DIR).glob("*.json")):
         fixture = json.loads(path.read_text(encoding="utf-8"))
         reason = EXPECTED_FAILURES.get(fixture["name"])
         marks = [pytest.mark.xfail(reason=f"{reason} ({_GAPS_ISSUE})", strict=True)] if reason else []
@@ -44,8 +56,8 @@ def _canonical(value: Any) -> str:
     return json.dumps(value, sort_keys=True)
 
 
-def test_fixture_corpus_is_complete() -> None:
-    assert len(CASES) == 149
+def test_fixture_corpus_matches_the_pin() -> None:
+    assert len(CASES) == EXPECTED_FIXTURE_COUNT, f"{FIXTURES_ENV} does not point at the pinned round-trip corpus"
     names = {case.values[0]["name"] for case in CASES}
     assert set(EXPECTED_FAILURES) <= names
 
