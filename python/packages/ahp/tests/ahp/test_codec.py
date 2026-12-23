@@ -12,6 +12,7 @@ from pydantic import ValidationError
 from agent_framework_ahp import (
     AHP_SOURCE_REVISION,
     JsonRpcErrorResponse,
+    JsonRpcMessage,
     JsonRpcNotification,
     JsonRpcRequest,
     JsonRpcSuccessResponse,
@@ -26,6 +27,7 @@ from agent_framework_ahp.wire import (
     ActionEnvelope,
     ChatState,
     ChatToolCallApprovedAction,
+    ChatToolCallConfirmedAction,
     ChatToolCallDeniedAction,
     DeferredTurn,
     MaterializedTurn,
@@ -192,6 +194,18 @@ def test_actions_sharing_a_type_route_to_the_matching_variant() -> None:
     assert isinstance(denied, ChatToolCallDeniedAction)
 
 
+def test_union_wrapper_action_instances_are_unwrapped() -> None:
+    wrapper = decode(
+        ChatToolCallConfirmedAction,
+        {"type": "chat/toolCallConfirmed", "turnId": "t", "toolCallId": "c", "approved": False, "reason": "denied"},
+    )
+
+    envelope = ActionEnvelope(channel="c", action=wrapper, serverSeq=1)  # type: ignore[arg-type]
+
+    assert isinstance(envelope.action, ChatToolCallDeniedAction)
+    assert encode(envelope)["action"]["approved"] is False
+
+
 def test_turns_route_by_is_deferred() -> None:
     deferred = {
         "id": "t1",
@@ -247,6 +261,16 @@ def test_jsonrpc_messages_round_trip(message: dict[str, Any], expected_type: typ
 def test_invalid_jsonrpc_messages_are_rejected(message: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         decode_jsonrpc_message(message)
+    with pytest.raises(ValidationError):
+        decode_as(JsonRpcMessage, message)
+
+
+def test_jsonrpc_message_alias_routes_like_decode_jsonrpc_message() -> None:
+    request = {"jsonrpc": "2.0", "id": 1, "method": "m"}
+
+    assert isinstance(decode_as(JsonRpcMessage, request), JsonRpcRequest)
+    with pytest.raises(ValidationError):
+        decode_as(JsonRpcMessage, {"jsonrpc": "2.0", "id": 1, "result": 1, "error": {"code": 1, "message": "x"}})
 
 
 @pytest.mark.parametrize(

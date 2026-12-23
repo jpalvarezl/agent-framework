@@ -15,13 +15,7 @@ from typing import Any, TypeVar, cast
 
 from pydantic import BaseModel, TypeAdapter
 
-from ._jsonrpc import (
-    JsonRpcErrorResponse,
-    JsonRpcMessage,
-    JsonRpcNotification,
-    JsonRpcRequest,
-    JsonRpcSuccessResponse,
-)
+from ._jsonrpc import JsonRpcMessage, route_jsonrpc_message
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -76,18 +70,7 @@ def decode_jsonrpc_message(data: Any) -> JsonRpcMessage:
         ValueError: ``data`` is not a JSON-RPC message.
         pydantic.ValidationError: The message does not match the selected variant.
     """
-    if not isinstance(data, dict):
-        raise ValueError("A JSON-RPC message must be an object.")
-    message = cast(dict[str, Any], data)
-    if "method" in message:
-        return decode(JsonRpcRequest if "id" in message else JsonRpcNotification, message)
-    if "error" in message and "result" in message:
-        raise ValueError("A JSON-RPC response cannot have both 'result' and 'error'.")
-    if "error" in message:
-        return decode(JsonRpcErrorResponse, message)
-    if "result" in message:
-        return decode(JsonRpcSuccessResponse, message)
-    raise ValueError("A JSON-RPC message needs 'method', 'result', or 'error'.")
+    return route_jsonrpc_message(data)
 
 
 def _normalize_numbers(value: Any) -> Any:

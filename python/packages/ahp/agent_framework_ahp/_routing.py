@@ -10,7 +10,7 @@
 from __future__ import annotations
 
 import functools
-from typing import TYPE_CHECKING, Annotated, Any, Literal, get_args, get_origin
+from typing import TYPE_CHECKING, Annotated, Any, Literal, cast, get_args, get_origin
 
 from pydantic import BaseModel, ConfigDict, PlainValidator, RootModel
 
@@ -61,11 +61,15 @@ def _concrete_variants(union_name: str) -> frozenset[type[BaseModel]]:
 def _route_action(union_name: str, value: Any) -> BaseModel:
     variants = _variants_by_type(union_name)
     if isinstance(value, BaseModel):
-        if isinstance(value, UnknownAction) and value.type in variants:
-            raise ValueError(f"'{value.type}' is a known {union_name} type and cannot be an UnknownAction.")
-        if isinstance(value, UnknownAction) or type(value) in _concrete_variants(union_name):
-            return value
-        raise ValueError(f"{type(value).__name__} is not a {union_name}.")
+        action: BaseModel = value
+        if isinstance(action, UnknownAction) and action.type in variants:
+            raise ValueError(f"'{action.type}' is a known {union_name} type and cannot be an UnknownAction.")
+        # A decoded union wrapper such as ``ChatToolCallConfirmedAction`` carries the concrete action in ``root``.
+        if type(action) in variants.values() and isinstance(action, RootModel):
+            action = cast(BaseModel, action.root)  # pyright: ignore[reportUnknownMemberType]
+        if isinstance(action, UnknownAction) or type(action) in _concrete_variants(union_name):
+            return action
+        raise ValueError(f"{type(action).__name__} is not a {union_name}.")
     if not isinstance(value, dict):
         raise ValueError(f"{union_name} must be an object.")
     tag = value.get("type")  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]

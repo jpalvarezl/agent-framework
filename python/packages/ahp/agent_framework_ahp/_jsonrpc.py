@@ -9,7 +9,9 @@ the method-to-params map belongs to the transport.
 
 from __future__ import annotations
 
-from typing import Any, ClassVar, Literal, TypeAlias
+from typing import Annotated, Any, ClassVar, Literal, TypeAlias, cast
+
+from pydantic import PlainValidator
 
 from ._base import WireModel
 
@@ -60,5 +62,34 @@ class JsonRpcErrorResponse(WireModel):
     error: JsonRpcError
 
 
-JsonRpcMessage: TypeAlias = JsonRpcRequest | JsonRpcNotification | JsonRpcSuccessResponse | JsonRpcErrorResponse
-"""Any JSON-RPC message."""
+def route_jsonrpc_message(
+    data: Any,
+) -> JsonRpcRequest | JsonRpcNotification | JsonRpcSuccessResponse | JsonRpcErrorResponse:
+    """Validate a JSON-RPC message, picking the variant from the keys present.
+
+    Raises:
+        ValueError: ``data`` is not a JSON-RPC message.
+        pydantic.ValidationError: The message does not match the selected variant.
+    """
+    if isinstance(data, (JsonRpcRequest, JsonRpcNotification, JsonRpcSuccessResponse, JsonRpcErrorResponse)):
+        return data
+    if not isinstance(data, dict):
+        raise ValueError("A JSON-RPC message must be an object.")
+    message = cast(dict[str, Any], data)
+    if "method" in message:
+        variant = JsonRpcRequest if "id" in message else JsonRpcNotification
+        return variant.model_validate(message, strict=True)
+    if "error" in message and "result" in message:
+        raise ValueError("A JSON-RPC response cannot have both 'result' and 'error'.")
+    if "error" in message:
+        return JsonRpcErrorResponse.model_validate(message, strict=True)
+    if "result" in message:
+        return JsonRpcSuccessResponse.model_validate(message, strict=True)
+    raise ValueError("A JSON-RPC message needs 'method', 'result', or 'error'.")
+
+
+JsonRpcMessage: TypeAlias = Annotated[
+    JsonRpcRequest | JsonRpcNotification | JsonRpcSuccessResponse | JsonRpcErrorResponse,
+    PlainValidator(route_jsonrpc_message),
+]
+"""Any JSON-RPC message. Validation picks the variant from the keys present, as JSON-RPC 2.0 defines them."""
