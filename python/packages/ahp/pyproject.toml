@@ -1,6 +1,6 @@
 [project]
 name = "agent-framework-ahp"
-description = "Agent Host Protocol (AHP) wire models and codec for Microsoft Agent Framework."
+description = "Agent Host Protocol (AHP) wire models, codec, and JSON-RPC over WebSocket for Microsoft Agent Framework."
 authors = [{ name = "Microsoft", email = "af-support@microsoft.com"}]
 readme = "README.md"
 requires-python = ">=3.11"
@@ -24,6 +24,14 @@ classifiers = [
 ]
 dependencies = [
     "pydantic>=2.11,<3",
+]
+
+[project.optional-dependencies]
+host = [
+    "starlette>=0.40,<2",
+]
+client = [
+    "websockets>=14,<17",
 ]
 
 [tool.uv]

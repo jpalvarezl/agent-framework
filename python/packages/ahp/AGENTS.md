@@ -1,7 +1,8 @@
 # AHP Wire Models (`agent-framework-ahp`)
 
-Agent Host Protocol (AHP) wire models, codec, and state reducers shared by AHP hosts and clients. Design:
-[ADR 0064](../../../docs/decisions/0064-python-agent-host-protocol-bindings.md).
+Agent Host Protocol (AHP) wire models, codec, state reducers, and JSON-RPC transport shared by AHP hosts and clients.
+Design: [ADR 0064](../../../docs/decisions/0064-python-agent-host-protocol-bindings.md) (bindings) and
+[ADR 0065](../../../docs/decisions/0065-python-agent-host-protocol-websocket-transport.md) (transport).
 
 ## Layout
 
@@ -16,6 +17,11 @@ Agent Host Protocol (AHP) wire models, codec, and state reducers shared by AHP h
 - `agent_framework_ahp/_reducers.py` — `reduce_root`, `reduce_session`, and `reduce_chat` apply decoded actions to
   channel state without mutation. Unknown and unsupported actions leave state unchanged.
 - `agent_framework_ahp/_jsonrpc.py` — JSON-RPC 2.0 envelope models; the schemas do not define them.
+- `agent_framework_ahp/_transport.py` — `MessageConnection` protocol and the in-memory connection pair.
+- `agent_framework_ahp/_peer.py` — `JsonRpcPeer`: id matching, dispatch, JSON-RPC errors, size checks, and close.
+- `agent_framework_ahp/_versioning.py` — protocol version negotiation (1.x baselines only) and the `-32005` error.
+- `agent_framework_ahp/starlette.py` — host WebSocket adapter (`[host]` extra, Starlette).
+- `agent_framework_ahp/websockets.py` — client WebSocket adapter (`[client]` extra, `websockets`).
 - `scripts/generate_wire_models.py` — regeneration script.
 - `tests/ahp/test_round_trips.py` — runs the official AHP round-trip fixtures from an external checkout (see
   [Official AHP tests](#official-ahp-tests)); skipped when `AHP_ROUND_TRIPS_DIR` is not set.
@@ -23,6 +29,8 @@ Agent Host Protocol (AHP) wire models, codec, and state reducers shared by AHP h
 ## Rules
 
 - The package must not depend on `agent-framework-core` or any agent runtime.
+- Only `starlette.py` and `websockets.py` may import socket libraries; the core and tests of protocol behavior
+  run on `create_memory_connection_pair`. Loopback socket tests live in `tests/ahp/test_websocket_loopback.py`.
 - Keep handwritten code out of `wire/_generated.py`. Fix generator gaps in `_base.py`, `_routing.py`, or the codec,
   with tests, and list them in ADR 0064 if the ADR does not cover them.
 - Decode with `decode`/`decode_as` (strict) and encode with `encode`/`encode_json` (`exclude_unset`, wire names,
@@ -84,5 +92,6 @@ or another revision fails. When moving the pin, update `EXPECTED_CORPUS_SHA256` 
 ## Not yet covered
 
 Actions outside the initial agent catalog, session readiness and default-chat routing, and basic streamed chat turn
-reducers; transport (including the method-to-params map and version negotiation); and the six round-trip fixtures
+reducers; the AHP method-to-params map; host state (subscriptions, `ping` before `initialize`); and the six round-trip
+fixtures
 listed above as expected failures.
