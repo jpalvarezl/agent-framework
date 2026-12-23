@@ -129,10 +129,18 @@ class JsonRpcPeer:
         exc_value: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
-        """Close the connection and stop receiving."""
+        """Close the connection and stop receiving, cancelling any handler or ``on_result`` callback still running."""
         await self.close()
-        if self._run_task is not None:
-            await self._run_task
+        task = self._run_task
+        if task is None:
+            return
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            current = asyncio.current_task()
+            if current is not None and current.cancelling():
+                raise
 
     async def run(self) -> None:
         """Receive and handle messages until the connection closes.
@@ -235,16 +243,20 @@ class JsonRpcPeer:
         except AhpConnectionClosedError:
             logger.debug("Could not send an error response because the connection closed.")
         except (ValueError, TypeError) as exc:
-            # The error data could not be encoded or is too large; send the error without it.
-            if data is None:
+            # The error could not be encoded or is too large: drop its data, then fall back to a minimal error.
+            if data is not None:
+                logger.error("Sending error %d without its data: %s", code, exc)
+                await self._send_error(request_id, code, message)
+            elif (code, message) != (INTERNAL_ERROR, "Internal error"):
+                logger.error("Sending an internal error instead of error %d: %s", code, exc)
+                await self._send_error(request_id, INTERNAL_ERROR, "Internal error")
+            else:
                 raise
-            logger.error("Sending error %d without its data: %s", code, exc)
-            await self._send_error(request_id, code, message)
 
     async def _handle_text(self, text: str) -> None:
         try:
-            data = json.loads(text)
-        except json.JSONDecodeError:
+            data = json.loads(text, parse_constant=_reject_json_constant)
+        except ValueError:
             logger.warning("Received a message that is not JSON.")
             await self._send_error(None, PARSE_ERROR, "Parse error")
             return
@@ -310,7 +322,8 @@ class JsonRpcPeer:
             logger.exception("The handler for notification %r failed.", notification.method)
 
     async def _handle_response(self, response: JsonRpcSuccessResponse | JsonRpcErrorResponse) -> None:
-        entry = self._pending.pop(response.id, None) if response.id is not None else None
+        # request() removes the entry, so a close while on_result runs still fails the request.
+        entry = self._pending.get(response.id) if response.id is not None else None
         if entry is None:
             logger.warning("Dropped a JSON-RPC response with unknown id %r.", response.id)
             return
@@ -330,6 +343,10 @@ class JsonRpcPeer:
         # The caller may have cancelled the request while on_result ran.
         if not future.done():
             future.set_result(response.result)
+
+
+def _reject_json_constant(name: str) -> Any:
+    raise ValueError(f"{name} is not valid JSON.")
 
 
 def _params(params: Any) -> dict[str, Any]:

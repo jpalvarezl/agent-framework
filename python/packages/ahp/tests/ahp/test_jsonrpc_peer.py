@@ -101,6 +101,8 @@ async def test_notifications_get_no_reply() -> None:
         ('{"jsonrpc":"2.0","id":5,"method":"rpc_error"}', 5, -32005),
         ('{"jsonrpc":"2.0","id":6,"method":"initialize","params":{}}', 6, -32602),
         ('{"jsonrpc":"2.0","id":8,"method":"crash"}', 8, -32603),
+        ('{"jsonrpc":"2.0","id":9,"method":"ping","params":{"n":NaN}}', None, -32700),
+        ('{"jsonrpc":"2.0","id":10,"method":"ping","params":{"n":-Infinity}}', None, -32700),
     ],
 )
 async def test_invalid_incoming_messages_get_jsonrpc_errors(text: str, expected_id: Any, expected_code: int) -> None:
@@ -251,6 +253,83 @@ def test_max_message_size_must_be_positive() -> None:
     local, _ = create_memory_connection_pair()
     with pytest.raises(ValueError):
         JsonRpcPeer(local, max_message_size=0)
+
+
+async def test_error_message_over_the_limit_falls_back_to_internal_error() -> None:
+    async def long_error(params: Any) -> None:
+        raise AhpRpcError(-32001, "x" * 500)
+
+    local, remote = create_memory_connection_pair()
+    async with JsonRpcPeer(local, request_handlers={"long": long_error, "ping": _ping}, max_message_size=200) as peer:
+        await remote.send_text('{"jsonrpc":"2.0","id":1,"method":"long"}')
+        assert await _receive_json(remote) == {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {"code": -32603, "message": "Internal error"},
+        }
+        await remote.send_text('{"jsonrpc":"2.0","id":2,"method":"ping"}')
+        assert (await _receive_json(remote))["result"] == {}
+        assert not peer.closed
+
+
+async def test_exiting_the_context_cancels_a_stuck_handler() -> None:
+    started = asyncio.Event()
+
+    async def stuck(params: Any) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    local, remote = create_memory_connection_pair()
+
+    async def use_peer() -> None:
+        async with JsonRpcPeer(local, request_handlers={"stuck": stuck}):
+            await remote.send_text('{"jsonrpc":"2.0","id":1,"method":"stuck"}')
+            await asyncio.wait_for(started.wait(), 5)
+
+    await asyncio.wait_for(use_peer(), 5)
+
+
+async def test_cancelling_the_receive_loop_during_on_result_fails_the_request() -> None:
+    started = asyncio.Event()
+
+    async def stuck_snapshot(result: Any) -> None:
+        started.set()
+        await asyncio.Event().wait()
+
+    local, remote = create_memory_connection_pair()
+    peer = JsonRpcPeer(local)
+    run = asyncio.create_task(peer.run())
+    pending = asyncio.create_task(peer.request("subscribe", on_result=stuck_snapshot))
+    request = await _receive_json(remote)
+    await remote.send_text(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {}}))
+    await asyncio.wait_for(started.wait(), 5)
+
+    run.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await run
+    with pytest.raises(AhpConnectionClosedError):
+        await asyncio.wait_for(pending, 5)
+
+
+async def test_memory_connection_delivers_messages_queued_before_close() -> None:
+    first, second = create_memory_connection_pair()
+    await first.send_text("reply")
+    await first.close()
+
+    assert await second.receive_text() == "reply"
+    with pytest.raises(AhpConnectionClosedError):
+        await second.receive_text()
+    with pytest.raises(AhpConnectionClosedError):
+        await second.receive_text()
+
+
+async def test_memory_connection_closing_side_stops_receiving_at_once() -> None:
+    first, second = create_memory_connection_pair()
+    await second.send_text("unread")
+    await first.close()
+
+    with pytest.raises(AhpConnectionClosedError):
+        await first.receive_text()
 
 
 @pytest.mark.parametrize(

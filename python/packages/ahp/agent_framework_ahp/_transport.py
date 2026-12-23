@@ -50,6 +50,7 @@ class _MemoryConnection:
         self._inbox: asyncio.Queue[str | None] = asyncio.Queue()
         self._remote: _MemoryConnection | None = None
         self._closed = False
+        self._drained = False
         self.close_code: int | None = None
 
     @classmethod
@@ -64,14 +65,18 @@ class _MemoryConnection:
         self._remote._inbox.put_nowait(text)
 
     async def receive_text(self) -> str:
-        if self._closed:
+        # Messages queued before the close are still delivered, up to the close marker.
+        if self._drained:
             raise AhpConnectionClosedError(code=self.close_code)
         text = await self._inbox.get()
         if text is None:
+            self._drained = True
             raise AhpConnectionClosedError(code=self.close_code)
         return text
 
     async def close(self, code: int = CLOSE_NORMAL, reason: str = "") -> None:
+        # The closing side stops receiving now; the other side still gets messages queued before the close.
+        self._drained = True
         for side in (self, self._remote):
             if side is not None and not side._closed:
                 side._closed = True
